@@ -2,7 +2,7 @@
 
 `exceptions_v2.py` gives `POST /predict` a written input contract, built with Pydantic v2 and FastAPI custom exception handlers. Every error comes back in one JSON shape.
 
-**Status:** APPROVED. The items in section 0 are waiting for approval. Nothing in this file is final until they're approved.
+**Status:** APPROVED 2026-11-21. All section 0 decisions are approved.
 
 All example outputs below are **real responses**, captured on FastAPI 0.143.0 and Pydantic 2.13.4 from a throwaway reference run of this spec. They aren't hand-written guesses. The real implementation has to reproduce them.
 
