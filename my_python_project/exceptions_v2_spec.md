@@ -265,7 +265,7 @@ If the version differs, the behavior could too. In that case, re-run rows A7 and
 |---|---|---|
 | `input_data` | `str`, required, `min_length=1`, `max_length=4000`. A `field_validator` (after) strips surrounding whitespace and rejects the result if it's empty. | `"   "` passes `min_length=1`, since spaces are characters, so only the validator can catch a blank prompt |
 | `max_tokens` | `int`, **strict**, `ge=1`, `le=2048`, default `50`. JSON may also call it `maxTokens`. | Strict: a token count of `"5"`, `5.0` or `true` is almost certainly a client bug, so reject it instead of guessing. The alias accepts JavaScript-style naming. |
-| `temperature` | `float`, **lax**, `ge=0.0`, `le=2.0`, `allow_inf_nan=False`, default `0.7` | Lax on purpose, as the contrast case: `"0.5"` is accepted as 0.5. `allow_inf_nan=False` rejects NaN and Infinity by name, rather than relying on `le=2` happening to reject them. |
+| `temperature` | `float`, **lax**, `ge=0.0`, `le=2.0`, `allow_inf_nan=False`, default `0.7`. A `field_validator` (before) rejects booleans. | Lax on purpose, as the contrast case: `"0.5"` is accepted as 0.5. `allow_inf_nan=False` rejects NaN and Infinity by name, rather than relying on `le=2` happening to reject them. Lax mode would turn `true` into `1.0`, and a boolean temperature is almost certainly a client bug, so it's rejected (decided 2026-11-29). |
 | model level | `model_validator(mode="after")`: reject when `len(input_data) + max_tokens > 4096` | A rule involving two fields can only be checked once both fields are validated |
 
 **Real output, accepted:** `{"input_data": " hi "}` becomes:
@@ -413,6 +413,9 @@ Call `PredictionRequest.model_validate(...)` (Python mode, see #4). Every result
 | A11 | `max_tokens: 2049` | `less_than_equal` | Input should be less than or equal to 2048 |
 | A12 | `temperature: NaN` | `finite_number` | Input should be a finite number |
 | A13 | 4001 characters of `input_data` | `string_too_long` | String should have at most 4000 characters |
+| A14 | `temperature: true` | `value_error` on `temperature` | Value error, temperature must be a number, not true or false |
+
+Without the validator, A14 is **accepted** as `temperature=1.0`. That's the real output on Pydantic 2.13.3, found 2026-11-29, and the reason the validator exists.
 
 ### Table B: `field_validator` (task 2)
 

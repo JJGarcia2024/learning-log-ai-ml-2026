@@ -147,3 +147,13 @@ def test_a13_input_too_long_rejected():
     with pytest.raises(ValidationError) as exc_info:
         PredictionRequest.model_validate(json.loads(raw))
     assert exc_info.value.errors()[0]["type"] == "string_too_long"
+
+
+# A14 (rejected): lax float mode would turn true into 1.0, but a boolean
+# temperature is almost certainly a client bug, so a validator refuses it.
+def test_a14_boolean_temperature_rejected():
+    raw = '{"input_data": "hi", "temperature": true}'
+    with pytest.raises(ValidationError) as exc_info:
+        PredictionRequest.model_validate(json.loads(raw))
+    assert exc_info.value.errors()[0]["type"] == "value_error"
+    assert exc_info.value.errors()[0]["loc"] == ("temperature",)
