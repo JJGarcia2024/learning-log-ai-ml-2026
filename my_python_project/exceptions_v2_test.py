@@ -20,6 +20,12 @@ import json  # turns JSON text into a dict, like FastAPI does before validating
 import pytest
 from pydantic import ValidationError  # what Pydantic raises when it rejects input
 from my_python_project.exceptions_v2 import PredictionRequest
+from fastapi.testclient import (
+    TestClient,
+)  # sends fake HTTP requests to the app, no server needed
+from my_python_project import (
+    exceptions_v2,
+)  # the module itself, so a test can switch model_loaded on
 
 
 # A1 (accepted): a body with only input_data gets the default
@@ -157,3 +163,51 @@ def test_a14_boolean_temperature_rejected():
         PredictionRequest.model_validate(json.loads(raw))
     assert exc_info.value.errors()[0]["type"] == "value_error"
     assert exc_info.value.errors()[0]["loc"] == ("temperature",)
+
+
+# B1 (accepted): spaces around the text are stripped before it's stored,
+# so the model receives "hi", not " hi ".
+def test_b1_surrounding_whitespace_stripped():
+    raw = '{"input_data": " hi "}'
+    req = PredictionRequest.model_validate(json.loads(raw))
+    assert req.input_data == "hi"
+
+
+# B2 (rejected): "   " passes min_length=1 (spaces are characters),
+# but after stripping it's empty, so the validator refuses it.
+def test_b2_blank_input_rejected():
+    raw = '{"input_data": "   "}'
+    with pytest.raises(ValidationError) as exc_info:
+        PredictionRequest.model_validate(json.loads(raw))
+    assert exc_info.value.errors()[0]["type"] == "value_error"
+    assert exc_info.value.errors()[0]["loc"] == ("input_data",)
+
+
+# C1 (accepted): exactly at the limit. 2048 chars + 2048 tokens = 4096,
+# and the rule is "not MORE than 4096", so this must still pass.
+def test_c1_exactly_at_context_limit_accepted():
+    raw = json.dumps({"input_data": "x" * 2048, "max_tokens": 2048})
+    req = PredictionRequest.model_validate(json.loads(raw))
+    assert len(req.input_data) + req.max_tokens == 4096
+
+
+# C2 (rejected): one over the limit. 2049 + 2048 = 4097.
+# loc is () (empty) because the error belongs to the whole request,
+# not to any single field.
+def test_c2_one_over_context_limit_rejected():
+    raw = json.dumps({"input_data": "x" * 2049, "max_tokens": 2048})
+    with pytest.raises(ValidationError) as exc_info:
+        PredictionRequest.model_validate(json.loads(raw))
+    assert exc_info.value.errors()[0]["type"] == "value_error"
+    assert exc_info.value.errors()[0]["loc"] == ()
+
+
+# D1 (200): a valid request with the model loaded gets a prediction back.
+# monkeypatch sets model_loaded=True for this test only, and resets it afterwards,
+# so the 503 tests (Table F) still start from "not loaded".
+def test_d1_valid_request_returns_prediction(monkeypatch):
+    monkeypatch.setattr(exceptions_v2, "model_loaded", True)
+    client = TestClient(exceptions_v2.app)
+    response = client.post("/predict", json={"input_data": "hi"})
+    assert response.status_code == 200
+    assert response.json() == {"prediction": "some_prediction_based_on_input_data"}

@@ -1,8 +1,32 @@
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from fastapi import FastAPI
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-# Longest input_data we accept. A named constant so the limit lives in one place,
-# and the model_validator (task 3) can reuse the same number.
+# Longest input_data we accept. A named constant so the limit lives in one place.
 MAX_INPUT_CHARS = 4000
+
+# The model's context window: prompt length plus generated tokens must fit inside it.
+CONTEXT_LIMIT = 4096
+
+app = FastAPI()
+
+# Module-level so tests can flip it with monkeypatch.setattr(exceptions_v2, "model_loaded", ...).
+# Starts False: in a real service the model loads at startup, and until then the API must say so.
+model_loaded = False
+
+
+# Raised by predict() when the model isn't ready. It carries the model's name so the
+# 503 handler (task 6) can say WHICH model is missing.
+class ModelNotLoadedError(Exception):
+    def __init__(self, name: str):
+        self.name = name
+        self.message = f"Model '{self.name}' is not loaded."
 
 
 class PredictionRequest(BaseModel):
@@ -49,3 +73,41 @@ class PredictionRequest(BaseModel):
             # The message names the rule, not the value (spec: never echo input).
             raise ValueError("temperature must be a number, not true or false")
         return value  # anything else goes on to the normal float checks
+
+    # mode="after" (the default): runs once Pydantic has confirmed it's a str,
+    # so .strip() is safe. In "before" mode, a number like 5 would crash .strip().
+    @field_validator("input_data")
+    @classmethod
+    def strip_and_reject_blank(cls, value: str) -> str:
+        stripped = value.strip()  # removes spaces, tabs and newlines at both ends
+        # "   " passes min_length=1 (spaces are characters), so only this check catches it.
+        if not stripped:  # an empty string counts as False in Python
+            raise ValueError("input_data must not be blank")
+        return stripped  # the stripped text replaces the original
+
+    # mode="after": runs once every field has passed its own checks, so
+    # input_data is already stripped and max_tokens is a valid int.
+    # A rule that involves two fields can only be checked at this point.
+    @model_validator(mode="after")
+    def check_fits_context(self) -> "PredictionRequest":
+        # ">" not ">=": exactly CONTEXT_LIMIT is allowed (row C1), one more is not (row C2).
+        if len(self.input_data) + self.max_tokens > CONTEXT_LIMIT:
+            raise ValueError(
+                f"input_data length plus max_tokens must not exceed {CONTEXT_LIMIT}"
+            )
+        return self  # an after-validator must return the model itself
+
+
+# Typed on the way out too: FastAPI checks the return value against this
+# and documents the 200 shape in /docs.
+class PredictionResponse(BaseModel):
+    prediction: str
+
+
+@app.post("/predict", response_model=PredictionResponse)
+async def predict(request: PredictionRequest) -> PredictionResponse:
+    # The check lives INSIDE predict(), not in Depends(): FastAPI validates the body
+    # first, so a bad request gets 422 even while the model is down (Stage 2, attack 1).
+    if not model_loaded:
+        raise ModelNotLoadedError(name="MyModel")
+    return PredictionResponse(prediction="some_prediction_based_on_input_data")
