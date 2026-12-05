@@ -211,3 +211,117 @@ def test_d1_valid_request_returns_prediction(monkeypatch):
     response = client.post("/predict", json={"input_data": "hi"})
     assert response.status_code == 200
     assert response.json() == {"prediction": "some_prediction_based_on_input_data"}
+
+
+# Table E tests: checks the 422 path when the model is loaded.
+# A fixture is setup that pytest runs for any test that lists its name in the brackets.
+# This one gives each test a client with the model loaded, so only the 422 path is tested.
+@pytest.fixture
+def loaded_client(monkeypatch):
+    monkeypatch.setattr(exceptions_v2, "model_loaded", True)
+    return TestClient(exceptions_v2.app)
+
+
+# E1: a wrong type comes back in OUR shape, with "body" removed from the field name.
+def test_e1_wrong_type_uses_error_shape(loaded_client):
+    response = loaded_client.post(
+        "/predict", json={"input_data": "hi", "max_tokens": "5"}
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["message"] == "Request body failed validation."
+    assert error["details"] == [
+        {"field": "max_tokens", "issue": "Input should be a valid integer"}
+    ]
+
+
+# E2: broken JSON. loc is ["body", 14] (a character position), so field must be "body".
+def test_e2_broken_json_field_is_body(loaded_client):
+    response = loaded_client.post(
+        "/predict",
+        content='{"input_data":',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {"field": "body", "issue": "JSON decode error"}
+    ]
+
+
+# E3: a validator's ValueError sits inside ctx, which can't be turned into JSON.
+# A handler that passes ctx through would crash with 500, so this checks for 422.
+def test_e3_validator_error_is_422_not_500(loaded_client):
+    response = loaded_client.post("/predict", json={"input_data": "   "})
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {"field": "input_data", "issue": "Value error, input_data must not be blank"}
+    ]
+
+
+# E4: the client's input must never be echoed back (FastAPI's default handler does echo it).
+def test_e4_input_never_echoed(loaded_client):
+    response = loaded_client.post(
+        "/predict", json={"input_data": "SECRET-123", "max_tokens": "SECRET-456"}
+    )
+    assert response.status_code == 422
+    assert "SECRET" not in response.text  # .text = the raw body, so nothing can hide
+
+
+# E5: every details entry has exactly two keys, field and issue (the whitelist).
+# parametrize runs this one test once per body in the list.
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"input_data": "hi", "max_tokens": "5"},
+        {"input_data": "   "},
+        {"input_data": "SECRET-123", "max_tokens": "SECRET-456"},
+        {"input_data": "x" * 2049, "max_tokens": 2048},
+    ],
+)
+def test_e5_details_have_only_field_and_issue(loaded_client, body):
+    response = loaded_client.post("/predict", json=body)
+    for entry in response.json()["error"]["details"]:
+        assert set(entry) == {"field", "issue"}  # set() of a dict = its keys
+
+
+# E6: a model-validator error has loc ["body"] with nothing after it, so field is "body".
+def test_e6_model_validator_error_field_is_body(loaded_client):
+    response = loaded_client.post(
+        "/predict", json={"input_data": "x" * 2049, "max_tokens": 2048}
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {
+            "field": "body",
+            "issue": "Value error, input_data length plus max_tokens must not exceed 4096",
+        }
+    ]
+
+
+# Table F: the 503 handler and the order rule
+# Same idea as loaded_client, but with the model switched OFF.
+@pytest.fixture
+def unloaded_client(monkeypatch):
+    monkeypatch.setattr(exceptions_v2, "model_loaded", False)
+    return TestClient(exceptions_v2.app)
+
+
+# F1 (503): a valid request while the model is down gets our error shape, not a crash.
+def test_f1_model_not_loaded_returns_503(unloaded_client):
+    response = unloaded_client.post("/predict", json={"input_data": "hi"})
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["code"] == "model_not_loaded"
+    assert error["message"] == "Model 'MyModel' is not loaded."
+    assert error["details"] == []
+
+
+# F2 (order rule): a BAD request while the model is down gets 422, not 503.
+# Body validation runs before predict(), so the client hears "fix your request" first.
+def test_f2_invalid_body_beats_model_not_loaded(unloaded_client):
+    response = unloaded_client.post("/predict", json={})
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {"field": "input_data", "issue": "Field required"}
+    ]

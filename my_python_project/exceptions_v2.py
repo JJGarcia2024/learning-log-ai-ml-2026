@@ -1,4 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import (
+    RequestValidationError,
+)  # what FastAPI raises when the body fails validation
+from fastapi.responses import (
+    JSONResponse,
+)  # lets a handler choose the status code and the body
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -27,6 +33,28 @@ class ModelNotLoadedError(Exception):
     def __init__(self, name: str):
         self.name = name
         self.message = f"Model '{self.name}' is not loaded."
+
+
+# ONE place builds every error body. The 422, 503 and 404/405 handlers all call this,
+# so their shapes can't drift apart (spec 1.5).
+def error_response(
+    status_code: int, code: str, message: str, details: list | None = None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": code, "message": message, "details": details or []}},
+    )
+
+
+# Turns Pydantic's loc, e.g. ("body", "max_tokens"), into a field name the client can read.
+def field_name(err: dict) -> str:
+    # Broken JSON: loc is ("body", 14), and 14 is a character position, not a field (row E2).
+    if err["type"] == "json_invalid":
+        return "body"
+    # Drop the leading "body"; str() because loc can contain numbers (list positions).
+    rest = [str(part) for part in err["loc"][1:]]
+    # Nothing after "body" means a whole-request error from the model_validator (row E6).
+    return ".".join(rest) or "body"
 
 
 class PredictionRequest(BaseModel):
@@ -111,3 +139,27 @@ async def predict(request: PredictionRequest) -> PredictionResponse:
     if not model_loaded:
         raise ModelNotLoadedError(name="MyModel")
     return PredictionResponse(prediction="some_prediction_based_on_input_data")
+
+
+# Replaces FastAPI's default 422, which echoes the client's input back (row E4).
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # WHITELIST: build each entry from only field + msg. Never pass "input" (it leaks data)
+    # or "ctx" (it can hold a ValueError object, which can't become JSON, so it would turn into a 500, row E3).
+    details = [{"field": field_name(err), "issue": err["msg"]} for err in exc.errors()]
+    return error_response(
+        422, "validation_error", "Request body failed validation.", details
+    )
+
+
+# Turns ModelNotLoadedError (raised in predict()) into a clean 503 in the same shape.
+# 503 = "Service Unavailable": the request was fine, but the server can't serve it right now.
+@app.exception_handler(ModelNotLoadedError)
+async def model_not_loaded_handler(
+    request: Request, exc: ModelNotLoadedError
+) -> JSONResponse:
+    # exc.message was built in ModelNotLoadedError.__init__ from the model's name, not from
+    # client input, so it's safe to send back. No details: there's no field to blame.
+    return error_response(503, "model_not_loaded", exc.message)
