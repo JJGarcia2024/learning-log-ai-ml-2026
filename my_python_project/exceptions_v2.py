@@ -4,6 +4,9 @@ from fastapi.exceptions import (
 )  # what FastAPI raises when the body fails validation
 from fastapi.responses import (
     JSONResponse,
+)  # Starlette is the framework FastAPI is built on. Its router raises THIS class for 404/405, and FastAPI's own HTTPException is a subclass of it, so one handler catches both.
+from starlette.exceptions import (
+    HTTPException as StarletteHTTPException,
 )  # lets a handler choose the status code and the body
 from pydantic import (
     AliasChoices,
@@ -38,11 +41,16 @@ class ModelNotLoadedError(Exception):
 # ONE place builds every error body. The 422, 503 and 404/405 handlers all call this,
 # so their shapes can't drift apart (spec 1.5).
 def error_response(
-    status_code: int, code: str, message: str, details: list | None = None
+    status_code: int,
+    code: str,
+    message: str,
+    details: list | None = None,
+    headers: dict | None = None,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"error": {"code": code, "message": message, "details": details or []}},
+        headers=headers,
     )
 
 
@@ -163,3 +171,18 @@ async def model_not_loaded_handler(
     # exc.message was built in ModelNotLoadedError.__init__ from the model's name, not from
     # client input, so it's safe to send back. No details: there's no field to blame.
     return error_response(503, "model_not_loaded", exc.message)
+
+
+# Fixed lookup, so codes stay predictable (spec #1). Any status not listed still gets
+# the right shape, with the general code "http_error".
+HTTP_ERROR_CODES = {404: "not_found", 405: "method_not_allowed"}
+
+
+# Router errors (404/405) and any HTTPException, in the same shape as every other error.
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    code = HTTP_ERROR_CODES.get(exc.status_code, "http_error")  # .get(key, fallback)
+    # exc.headers holds {"Allow": "POST"} for a 405; passing it on keeps the header (row G1).
+    return error_response(exc.status_code, code, str(exc.detail), headers=exc.headers)

@@ -325,3 +325,28 @@ def test_f2_invalid_body_beats_model_not_loaded(unloaded_client):
     assert response.json()["error"]["details"] == [
         {"field": "input_data", "issue": "Field required"}
     ]
+
+
+# Table G: router errors (404/405) in our shape
+# G1 (405): the route exists but only for POST. The Allow header tells the client
+# which method to use instead, so our handler must keep it.
+def test_g1_wrong_method_returns_405_with_allow_header():
+    client = TestClient(exceptions_v2.app)
+    response = client.get("/predict")
+    assert response.status_code == 405
+    error = response.json()["error"]
+    assert error["code"] == "method_not_allowed"
+    assert error["message"] == "Method Not Allowed"
+    assert error["details"] == []
+    assert response.headers["allow"] == "POST"  # header names aren't case-sensitive
+
+
+# G2 (404): a route that doesn't exist at all gets our shape too, not FastAPI's {"detail": ...}.
+def test_g2_unknown_route_returns_404():
+    client = TestClient(exceptions_v2.app)
+    response = client.get("/nope")
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "not_found"
+    assert error["message"] == "Not Found"
+    assert error["details"] == []
