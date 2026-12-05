@@ -4,7 +4,7 @@
 
 **Status:** APPROVED 2026-11-21. All section 0 decisions are approved.
 
-All example outputs below are **real responses**, captured on FastAPI 0.143.0 and Pydantic 2.13.4 from a throwaway reference run of this spec. They aren't hand-written guesses. The real implementation has to reproduce them.
+All example outputs below are **real responses**, captured on FastAPI 0.143.0 and Pydantic 2.13.4 from a throwaway reference run of this spec. They aren't hand-written guesses. The real implementation has to reproduce them. They were also verified on **FastAPI 0.136.1 and Pydantic 2.13.3** (the editor's Python 3.13, the versions this module was merged with) on 2026-12-05.
 
 ---
 
@@ -263,7 +263,7 @@ If the version differs, the behavior could too. In that case, re-run rows A7 and
 
 | Field | Rules | Why |
 |---|---|---|
-| `input_data` | `str`, required, `min_length=1`, `max_length=4000`. A `field_validator` (after) strips surrounding whitespace and rejects the result if it's empty. | `"   "` passes `min_length=1`, since spaces are characters, so only the validator can catch a blank prompt |
+| `input_data` | `str`, required, `min_length=1`, `max_length=4000`. A `field_validator` (after) strips surrounding whitespace and rejects the result if it's empty. | `"   "` passes `min_length=1`, since spaces are characters, so only the validator can catch a blank prompt. `max_length` counts the text **as sent, before stripping**: `"  " + 3999 × "x" + "  "` (4003 characters) is rejected even though 3999 would be stored. That's deliberate (decided 2026-12-05): the limit caps what the client sends. |
 | `max_tokens` | `int`, **strict**, `ge=1`, `le=2048`, default `50`. JSON may also call it `maxTokens`. | Strict: a token count of `"5"`, `5.0` or `true` is almost certainly a client bug, so reject it instead of guessing. The alias accepts JavaScript-style naming. |
 | `temperature` | `float`, **lax**, `ge=0.0`, `le=2.0`, `allow_inf_nan=False`, default `0.7`. A `field_validator` (before) rejects booleans. | Lax on purpose, as the contrast case: `"0.5"` is accepted as 0.5. `allow_inf_nan=False` rejects NaN and Infinity by name, rather than relying on `le=2` happening to reject them. Lax mode would turn `true` into `1.0`, and a boolean temperature is almost certainly a client bug, so it's rejected (decided 2026-11-29). |
 | model level | `model_validator(mode="after")`: reject when `len(input_data) + max_tokens > 4096` | A rule involving two fields can only be checked once both fields are validated |

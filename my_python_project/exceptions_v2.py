@@ -1,13 +1,14 @@
 from fastapi import FastAPI, Request
-from fastapi.exceptions import (
-    RequestValidationError,
-)  # what FastAPI raises when the body fails validation
-from fastapi.responses import (
-    JSONResponse,
-)  # Starlette is the framework FastAPI is built on. Its router raises THIS class for 404/405, and FastAPI's own HTTPException is a subclass of it, so one handler catches both.
-from starlette.exceptions import (
-    HTTPException as StarletteHTTPException,
-)  # lets a handler choose the status code and the body
+
+# What FastAPI raises when the body fails validation.
+from fastapi.exceptions import RequestValidationError
+
+# Lets a handler choose the status code and the body.
+from fastapi.responses import JSONResponse
+
+# Starlette is the framework FastAPI is built on. Its router raises THIS class for 404/405,
+# and FastAPI's own HTTPException is a subclass of it, so one handler catches both.
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import (
     AliasChoices,
     BaseModel,
