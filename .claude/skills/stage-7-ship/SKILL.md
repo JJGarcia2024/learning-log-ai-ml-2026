@@ -14,7 +14,8 @@ design questions here.
 
 1. Run the staging-equivalent checks for this track (see below) — these are
    the last automated gate before the commit/submission is real.
-2. Make the merge, release, deploy, or submission.
+2. The human types the commit, then makes the merge, release, deploy, or
+   submission.
 3. If the work is on a roadmap board, update its row — a shipped item that
    isn't marked Done on the board doesn't count toward the gate. If there's
    no board, record it in the project's changelog or README.
