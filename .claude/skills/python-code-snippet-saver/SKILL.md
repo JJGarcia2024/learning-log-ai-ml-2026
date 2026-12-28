@@ -10,8 +10,9 @@ description: >
 
 # Python Code Snippet Saver
 
-When activated, save Python code snippets, examples, and study materials to the local repository
-in a structured, retrievable format.
+When activated, help Wordsmith file their own Python snippets in a structured, retrievable
+format. Claude can't write `.py` files here (see the repo's `CLAUDE.md`), so Wordsmith creates
+the file and types its contents.
 
 ## Save Location
 
@@ -59,6 +60,6 @@ existing style in that folder:
 
 1. Identify the topic and subtopic of the snippet.
 2. Check if a file for this topic already exists in `Python Fundamental Skills\Code Snippets\`.
-   - If yes: append the new snippet to the existing file with a clear separator (`# ---`).
-   - If no: create a new file with the naming convention above.
-3. Confirm the save location and filename to the user after saving.
+   - If yes: tell Wordsmith to add the snippet at the end, after a separator (`# ---`).
+   - If no: tell Wordsmith the filename to create, using the naming convention above.
+3. Check the saved file's location, name, and header, and report anything missing.

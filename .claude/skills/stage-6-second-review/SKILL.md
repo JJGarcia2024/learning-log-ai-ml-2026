@@ -5,8 +5,8 @@ description: An independent skeptical pass over Stage 5's output — not the sam
 
 # Stage 6 — Second Review
 
-AI-assisted first pass, MANUAL final call. Claude can assist every phase but
-doesn't own accountability or the final "ship it" decision when being wrong
+AI-assisted review, HAND-MADE fixes. Claude describes problems in plain words
+and never shows the corrected code. Claude doesn't own accountability or the final "ship it" decision when being wrong
 has a real cost. "Done" is a claim, not proof — this stage exists to demand
 the Stage 4 check's actual output, not a restatement that it "should work."
 

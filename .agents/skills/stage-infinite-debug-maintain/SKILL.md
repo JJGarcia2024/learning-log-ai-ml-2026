@@ -5,7 +5,8 @@ description: Runs underneath every other stage, not after them — reproduce, is
 
 # Stage ∞ — Debug & Maintain
 
-Split: Claude monitors and drafts, human decides whether to apply. Debugging
+Split: the human debugs and writes every fix by hand; Claude asks and hints,
+using the ladder in the repo's `CLAUDE.md`. Debugging
 isn't "a phase" that runs after Stage 7 — it runs the whole way through,
 underneath every stage above. Treat any bug found mid-Stage-5 as entering
 this stage immediately, not as a note to fix "later."
@@ -16,15 +17,15 @@ this stage immediately, not as a note to fix "later."
    what the failure *means* — for the user, physically, or for the
    deliverable — before
    touching anything.
-2. **Hypothesize.** Two most likely root causes, each with actual reasoning,
-   not just guesses.
+2. **Hypothesize.** The human names two likely root causes with reasoning.
+   Claude asks questions that test the reasoning.
 3. **Isolate.** The smallest test that distinguishes between the hypotheses.
-4. **Fix.** Explain (a) why the original was wrong, (b) why the fix is
+4. **Fix.** The human writes the fix, then explains (a) why the original was wrong, (b) why the fix is
    correct, (c) what the fix doesn't address.
-5. **Harden.** Add an assertion or test capturing the invariant that was
+5. **Harden.** The human adds an assertion or test capturing the invariant that was
    violated, so this class of bug can't silently return.
-6. Human decides whether to apply the fix — that "decide whether" clause is
-   the whole point of this stage's split ownership.
+6. Claude quizzes the human on the fix. If they can't explain it, go back to
+   step 2.
 
 ## Track-specific debugging references
 
@@ -42,5 +43,5 @@ disagree, the overlay wins (it carries the board's own definition of done).
 
 ## Gate to advance
 
-The fix is applied (human-approved), and a new assertion/test now guards the
+The fix is applied (written by the human), and a new assertion/test now guards the
 specific invariant that broke.
