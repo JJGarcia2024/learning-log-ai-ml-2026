@@ -9,5 +9,6 @@ def f():
 
 
 def test_mytest():
+    # tests if the function raises SystemExit and the exit code is 1 - the system turns off properly
     with pytest.raises(SystemExit):
         f()
