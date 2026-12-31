@@ -1,7 +1,7 @@
 def thrust(mass, speed):
-    # return x
-    mass = mass
-    speed = speed
+    # variable mass and speed
+    # mass = mass
+    # speed = speed
     thrust = mass * speed
     return thrust
 
